@@ -66,5 +66,8 @@ primary    = NUMBER | STRING | NAME | "सत्यम्" | "असत्यम
 - Each block has its own scope. Assignment changes the nearest declared variable.
 - Functions are values and capture their defining scope. A name must be declared
   before the code that uses it runs.
-- Call depth is limited to 200. Loops are not limited.
+- Call depth is limited to 200 and execution to 10,000,000 steps by default.
+  Strings are limited to 1,000,000 characters and integers to 100,000 bits.
+- Undefined names, use before declaration and duplicate declarations are
+  reported before execution: warnings by default, errors with `--strict`.
 - Numbers print with ASCII digits; booleans and null print as their keywords.

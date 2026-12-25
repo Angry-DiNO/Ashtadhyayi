@@ -6,10 +6,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import ast_nodes as ast
-from .errors import AshRuntimeError
+from .errors import AshRuntimeError, AshSemanticError
 from .parser import parse
+from .semantic import SemanticWarning, analyze
 
 MAX_CALL_DEPTH = 200
+MAX_STEPS = 10_000_000
+MAX_STRING_LENGTH = 1_000_000
+MAX_INTEGER_BITS = 100_000
 
 ARITHMETIC = {"+": operator.add, "-": operator.sub, "*": operator.mul,
               "/": operator.truediv, "%": operator.mod}
@@ -64,7 +68,11 @@ def _is_number(value: object) -> bool:
 
 
 class Interpreter:
-    def __init__(self, write: Callable[[str], None] | None = None) -> None:
+    def __init__(self, write: Callable[[str], None] | None = None,
+                 max_steps: int = MAX_STEPS, max_depth: int = MAX_CALL_DEPTH) -> None:
+        self.max_steps = max_steps  # 0 means no limit
+        self.max_depth = max_depth
+        self.steps = 0
         self.write = write or (lambda text: print(text))
         self.globals = Scope()
         self.depth = 0
@@ -73,15 +81,24 @@ class Interpreter:
     def run(self, program: ast.Program) -> None:
         previous_limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(previous_limit, 5000))
+        self.steps = 0
         try:
             for statement in program.statements:
                 self.execute(statement, self.globals)
         except RecursionError:
             raise AshRuntimeError("expression or call nesting is too deep",
                                   *self.position) from None
+        except MemoryError:
+            raise AshRuntimeError("out of memory", *self.position) from None
         finally:
             sys.setrecursionlimit(previous_limit)
             self.depth = 0
+
+    def step(self, node: ast.Node) -> None:
+        self.steps += 1
+        if self.max_steps and self.steps > self.max_steps:
+            raise AshRuntimeError(f"step limit of {self.max_steps} exceeded "
+                                  "(possible infinite loop)", node.line, node.column)
 
     def execute_block(self, block: ast.Block, scope: Scope) -> None:
         for statement in block.statements:
@@ -89,6 +106,7 @@ class Interpreter:
 
     def execute(self, node: ast.Node, scope: Scope) -> None:
         self.position = (node.line, node.column)
+        self.step(node)
         if isinstance(node, ast.VarDecl):
             scope.declare(node.name, self.evaluate(node.value, scope), node)
         elif isinstance(node, ast.Assign):
@@ -113,6 +131,7 @@ class Interpreter:
                 self.execute(node.else_branch, scope)
         elif isinstance(node, ast.While):
             while self.truth(node.condition, scope):
+                self.step(node)
                 self.execute_block(node.body, Scope(scope))
         elif isinstance(node, ast.Function):
             scope.declare(node.name, UserFunction(node, scope), node)
@@ -163,8 +182,13 @@ class Interpreter:
             if numbers or strings:
                 return ORDERING[op](left, right)
         elif numbers or (strings and op == "+"):
+            if strings and len(left) + len(right) > MAX_STRING_LENGTH:
+                raise AshRuntimeError("string is too long", node.line, node.column)
             try:
-                return ARITHMETIC[op](left, right)
+                result = ARITHMETIC[op](left, right)
+                if type(result) is int and result.bit_length() > MAX_INTEGER_BITS:
+                    raise OverflowError
+                return result
             except ZeroDivisionError:
                 raise AshRuntimeError("division by zero",
                                       node.line, node.column) from None
@@ -185,7 +209,7 @@ class Interpreter:
             raise AshRuntimeError(
                 f"'{declaration.name}' takes {len(declaration.parameters)} "
                 f"argument(s), got {len(arguments)}", node.line, node.column)
-        if self.depth >= MAX_CALL_DEPTH:
+        if self.depth >= self.max_depth:
             raise AshRuntimeError("maximum call depth exceeded",
                                   node.line, node.column)
         local = Scope(function.closure)
@@ -200,5 +224,17 @@ class Interpreter:
         return None
 
 
-def run_source(source: str, write: Callable[[str], None] | None = None) -> None:
-    Interpreter(write).run(parse(source))
+def run_source(source: str, write: Callable[[str], None] | None = None, *,
+               strict: bool = False,
+               on_warning: Callable[[SemanticWarning], None] | None = None,
+               max_steps: int = MAX_STEPS, max_depth: int = MAX_CALL_DEPTH) -> None:
+    """Parse, check and run. With strict=True any warning stops the run."""
+    program = parse(source)
+    warnings = analyze(program)
+    if on_warning:
+        for warning in warnings:
+            on_warning(warning)
+    if strict and warnings:
+        first = warnings[0]
+        raise AshSemanticError(first.message, first.line, first.column)
+    Interpreter(write, max_steps, max_depth).run(program)

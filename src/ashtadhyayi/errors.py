@@ -17,5 +17,11 @@ class AshSyntaxError(AshError):
     kind = "syntax error"
 
 
+class AshSemanticError(AshError):
+    """A semantic warning promoted to an error by strict mode."""
+
+    kind = "semantic error"
+
+
 class AshRuntimeError(AshError):
     kind = "runtime error"

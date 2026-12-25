@@ -130,6 +130,9 @@ def tokenize(source: str) -> list[Token]:
             if symbol is None:
                 if char == ":":
                     raise fail("unexpected ':' (to type a visarga use 'ः', U+0903)")
+                if unicodedata.category(char) == "Cf":
+                    raise fail(f"invisible character U+{ord(char):04X} "
+                               f"({unicodedata.name(char, 'unnamed')}) is not allowed here")
                 raise fail(f"unexpected character U+{ord(char):04X} "
                            f"({unicodedata.name(char, 'unnamed')})")
             for _ in symbol:

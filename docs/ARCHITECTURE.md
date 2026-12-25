@@ -2,6 +2,7 @@
 
 ```
 source -> lexer.py -> tokens -> parser.py -> AST (ast_nodes.py) -> interpreter.py
+                                             \-> semantic.py (warnings)
 ```
 
 - **Lexer**: classifies characters by Unicode category; normalises identifiers to NFC.

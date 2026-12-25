@@ -36,6 +36,31 @@ Without installing: `PYTHONPATH=src python -m ashtadhyayi examples/hello.ash`
 
 Tests: `python -m unittest discover -s tests`
 
+## Warnings and strict mode
+
+Before running, the program is checked for undefined names, use before
+declaration and duplicate declarations. By default these are warnings on stderr
+and the program still runs. To treat them as errors and run nothing:
+
+```bash
+ashtadhyayi --strict program.ash
+```
+
+From Python: `run_source(source, strict=True)`. In the default mode, pass
+`on_warning=` to receive the warnings.
+
+## Runtime limits
+
+| Limit | Default | Change with |
+|---|---|---|
+| Executed steps | 10,000,000 | `--max-steps N` (0 = no limit) |
+| Call depth | 200 | `--max-depth N` |
+| String length | 1,000,000 characters | fixed |
+| Integer size | 100,000 bits | fixed |
+
+A very high `--max-depth` still stops at Python's own recursion limit, with a
+language error. See [SECURITY.md](SECURITY.md).
+
 ## Syntax
 
 ```
