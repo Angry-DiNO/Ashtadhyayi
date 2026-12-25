@@ -21,6 +21,8 @@ study of how Pāṇini organised a rule system.
 - Functions with parameters, return values, recursion and closures
 - Errors with line and column
 
+New here? Start with [Getting Started (Hindi and English)](docs/GETTING_STARTED.md).
+
 ## Install and run
 
 Needs Python 3.10+. No runtime dependencies.
